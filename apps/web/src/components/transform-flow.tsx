@@ -329,7 +329,7 @@ export function TransformFlow() {
                   {isDragActive ? "Drop it here!" : "Drag & drop your resume"}
                 </p>
                 <p className="text-sm text-slate-500 mt-1">or click to browse</p>
-                <p className="text-xs text-slate-400 mt-2">PDF, DOCX, DOC, TXT · Max 10MB</p>
+                <p className="text-xs text-slate-400 mt-2">PDF, DOCX, DOC · Max 10MB</p>
               </div>
             )}
           </div>

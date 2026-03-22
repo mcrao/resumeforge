@@ -41,11 +41,11 @@ export function getCompetitionColor(applicants: number): string {
 }
 
 // File validation
+// PDF and Word documents only — TXT excluded for better UX
 export const ACCEPTED_RESUME_TYPES = {
   "application/pdf": [".pdf"],
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
   "application/msword": [".doc"],
-  "text/plain": [".txt"],
 };
 
 export const MAX_FILE_SIZE_MB = 10;
@@ -57,7 +57,7 @@ export function validateResumeFile(file: File): string | null {
   }
   const acceptedTypes = Object.keys(ACCEPTED_RESUME_TYPES);
   if (!acceptedTypes.includes(file.type)) {
-    return "Invalid file type. Please upload PDF, DOCX, DOC, or TXT.";
+    return "Invalid file type. Please upload a PDF or Word document (.docx, .doc).";
   }
   return null;
 }

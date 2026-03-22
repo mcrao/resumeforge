@@ -8,6 +8,39 @@ import { generateId } from "@/lib/utils";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 
+const ACCEPTED_TYPES: Record<string, string> = {
+  "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/msword": "doc",
+};
+
+async function extractTextFromPdf(buffer: Buffer): Promise<string> {
+  // pdf-parse is a serverExternalPackage — use require to avoid ESM/CJS issues
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const pdfParse = require("pdf-parse") as (buf: Buffer) => Promise<{ text: string }>;
+  const data = await pdfParse(buffer);
+  const text = data.text?.trim();
+  if (!text || text.length < 50) {
+    throw new Error(
+      "Could not extract readable text from this PDF. The file may be scanned or image-based. Try copy-pasting your resume text instead."
+    );
+  }
+  return text;
+}
+
+async function extractTextFromDocx(buffer: Buffer): Promise<string> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const mammoth = require("mammoth") as {
+    extractRawText: (opts: { buffer: Buffer }) => Promise<{ value: string }>;
+  };
+  const result = await mammoth.extractRawText({ buffer });
+  const text = result.value?.trim();
+  if (!text || text.length < 50) {
+    throw new Error("Could not extract readable text from Word document.");
+  }
+  return text;
+}
+
 export async function POST(request: NextRequest) {
   try {
     const { userId } = await auth();
@@ -21,10 +54,12 @@ export async function POST(request: NextRequest) {
     const file = formData.get("file") as File | null;
     const rawText = formData.get("text") as string | null;
 
-    let resumeText = "";
+    if (!file && !rawText) {
+      return NextResponse.json({ error: "No file or text provided" }, { status: 400 });
+    }
 
     if (file) {
-      // Validate file
+      // Size check
       if (file.size > MAX_FILE_SIZE) {
         return NextResponse.json(
           { error: "File too large. Maximum 10MB." },
@@ -32,63 +67,43 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const validTypes = [
-        "application/pdf",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/msword",
-        "text/plain",
-      ];
-      if (!validTypes.includes(file.type)) {
+      // Type check — PDF and DOCX/DOC only
+      const fileExt = ACCEPTED_TYPES[file.type];
+      if (!fileExt) {
         return NextResponse.json(
-          { error: "Invalid file type. Use PDF, DOCX, DOC, or TXT." },
+          { error: "Invalid file type. Please upload a PDF or Word document (.docx, .doc)." },
           { status: 400 }
         );
       }
 
       const fileBuffer = Buffer.from(await file.arrayBuffer());
 
-      if (file.type === "text/plain") {
-        resumeText = fileBuffer.toString("utf-8");
-      } else if (
-        file.type ===
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-      ) {
-        // For DOCX, extract text via simple approach
-        // In production, use python-docx via a microservice; here we send raw bytes
-        // and use the LLM to handle it
-        resumeText = `[Binary DOCX file — ${file.name}]\n\nPlease extract the text content from this resume.`;
-        // A better approach: use the LLM with base64
-        const base64 = fileBuffer.toString("base64");
-        resumeText = `File: ${file.name} (DOCX format, base64 encoded for parsing purposes)\n\nParse the resume content. The text from this document should contain standard resume sections like Experience, Education, Skills, etc.`;
-        // Note: In production, integrate a Python docx parser. For pilot, use text extraction
-      } else if (file.type === "application/pdf") {
-        // For PDF: send to text extraction. In pilot, we pass as text request with note.
-        // Production: use PyMuPDF via microservice
-        resumeText = `[PDF file: ${file.name}]\n\nThis is a PDF resume. Extract and structure the content.`;
+      // Extract text from the file
+      let resumeText: string;
+      try {
+        if (file.type === "application/pdf") {
+          resumeText = await extractTextFromPdf(fileBuffer);
+        } else {
+          // DOCX or DOC
+          resumeText = await extractTextFromDocx(fileBuffer);
+        }
+      } catch (extractErr) {
+        const message = extractErr instanceof Error ? extractErr.message : "Text extraction failed";
+        return NextResponse.json({ error: message }, { status: 422 });
       }
 
-      // Upload original file to R2
+      // Upload original file to R2 (non-fatal if R2 not configured)
       const resumeId = generateId();
-      const fileExt = file.name.split(".").pop() ?? "pdf";
       const storageKey = getResumeKey(userId, resumeId, file.name);
-
       try {
-        await uploadFile({
-          key: storageKey,
-          body: fileBuffer,
-          contentType: file.type,
-        });
+        await uploadFile({ key: storageKey, body: fileBuffer, contentType: file.type });
       } catch {
-        // Non-fatal: continue without storage if R2 isn't configured
         console.warn("R2 upload failed, continuing without file storage");
       }
 
-      // Parse resume
-      const { resume, confidence } = await parseResumeText(
-        rawText ?? resumeText
-      );
+      // Parse extracted text with Claude
+      const { resume, confidence } = await parseResumeText(resumeText);
 
-      // Store in DB
       const [dbResume] = await db
         .insert(schema.resumes)
         .values({
@@ -104,16 +119,20 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        data: {
-          resumeId: dbResume.id,
-          resume,
-          confidence,
-        },
+        data: { resumeId: dbResume.id, resume, confidence },
       });
-    } else if (rawText) {
+    } else {
       // Plain text paste
+      const text = rawText!.trim();
+      if (text.length < 50) {
+        return NextResponse.json(
+          { error: "Pasted text is too short to be a resume." },
+          { status: 400 }
+        );
+      }
+
       const resumeId = generateId();
-      const { resume, confidence } = await parseResumeText(rawText);
+      const { resume, confidence } = await parseResumeText(text);
 
       const [dbResume] = await db
         .insert(schema.resumes)
@@ -128,23 +147,11 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        data: {
-          resumeId: dbResume.id,
-          resume,
-          confidence,
-        },
+        data: { resumeId: dbResume.id, resume, confidence },
       });
-    } else {
-      return NextResponse.json(
-        { error: "No file or text provided" },
-        { status: 400 }
-      );
     }
   } catch (error) {
     console.error("Resume parse error:", error);
-    return NextResponse.json(
-      { error: "Failed to parse resume" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to parse resume" }, { status: 500 });
   }
 }

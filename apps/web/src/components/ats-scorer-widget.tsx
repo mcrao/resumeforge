@@ -112,7 +112,7 @@ export function ATSScorerWidget() {
                 <p className="text-sm font-medium text-slate-700">
                   {isDragActive ? "Drop here" : "Drop resume or click to browse"}
                 </p>
-                <p className="text-xs text-slate-400">PDF, DOCX, TXT</p>
+                <p className="text-xs text-slate-400">PDF, DOCX, DOC</p>
               </div>
             )}
           </div>
