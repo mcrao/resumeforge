@@ -73,9 +73,16 @@ Re-write the experience bullets to align with the job description. Follow all ru
     });
   });
 
-  // Run ATS score on aligned resume
+  // Score a clean copy (strip [AI-SUGGESTED] markers so they don't penalise readability)
+  const resumeForScoring: ResumeSchema = {
+    ...alignedResume,
+    experience: alignedResume.experience.map((exp) => ({
+      ...exp,
+      bullets: exp.bullets.map((b) => b.replace(/\[AI-SUGGESTED\]/g, "").trim()),
+    })),
+  };
   const { scoreResumeAgainstJD } = await import("./ats-scorer");
-  const atsScore = await scoreResumeAgainstJD(alignedResume, jdText);
+  const atsScore = await scoreResumeAgainstJD(resumeForScoring, jdText);
 
   return {
     alignedResume,
