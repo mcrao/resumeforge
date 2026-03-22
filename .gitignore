@@ -1,0 +1,26 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Build outputs
+.next
+out
+dist
+build
+
+# Env files
+.env
+.env.local
+.env.*.local
+
+# Turbo
+.turbo
+
+# Misc
+.DS_Store
+*.pem
+*.log
+
+# Vercel
+.vercel
