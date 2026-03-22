@@ -15,9 +15,9 @@ const ACCEPTED_TYPES: Record<string, string> = {
 };
 
 async function extractTextFromPdf(buffer: Buffer): Promise<string> {
-  // pdf-parse is a serverExternalPackage — use require to avoid ESM/CJS issues
+  // pdf-parse v1 exports a function directly (CJS)
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const pdfParse = require("pdf-parse") as (buf: Buffer) => Promise<{ text: string }>;
+  const pdfParse = require("pdf-parse") as (buf: Buffer) => Promise<{ text: string; numpages: number }>;
   const data = await pdfParse(buffer);
   const text = data.text?.trim();
   if (!text || text.length < 50) {

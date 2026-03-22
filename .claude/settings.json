@@ -2,7 +2,9 @@
   "permissions": {
     "allow": [
       "Bash(kill %1)",
-      "Bash(git commit -m \"Fix PDF/DOCX parsing: add real text extraction with pdf-parse and mammoth:*)"
+      "Bash(git commit -m \"Fix PDF/DOCX parsing: add real text extraction with pdf-parse and mammoth:*)",
+      "Bash(node -e \"const m = require\\(''./apps/web/node_modules/pdf-parse''\\); console.log\\(typeof m, typeof m.default, Object.keys\\(m\\).join\\('',''\\)\\)\")",
+      "Bash(node -e \"const { PDFParse } = require\\(''./apps/web/node_modules/pdf-parse''\\); console.log\\(typeof PDFParse\\); const p = new PDFParse\\(\\); console.log\\(typeof p.parse, Object.keys\\(p\\)\\)\")"
     ]
   }
 }
