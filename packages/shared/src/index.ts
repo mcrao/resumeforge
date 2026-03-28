@@ -4,6 +4,7 @@ export interface ContactInfo {
   email: string;
   phone?: string;
   linkedin?: string;
+  github?: string;
   location?: string;
   website?: string;
 }
@@ -24,10 +25,16 @@ export interface EducationItem {
   gpa?: string;
 }
 
+export interface SkillCategory {
+  name: string;
+  skills: string[];
+}
+
 export interface SkillsSection {
   technical: string[];
   soft: string[];
   tools: string[];
+  categories?: SkillCategory[];
 }
 
 export interface ProjectItem {
@@ -46,21 +53,21 @@ export interface CertificationItem {
 
 export interface ResumeSchema {
   contact: ContactInfo;
-  summary: string;
+  summary?: string;
   experience: ExperienceItem[];
   education: EducationItem[];
   skills: SkillsSection;
-  certifications: CertificationItem[];
-  projects: ProjectItem[];
+  certifications?: CertificationItem[];
+  projects?: ProjectItem[];
+  languages?: string[];
 }
 
-// ATS Score
+// ATS Score — breakdown mirrors real ATS pipeline architecture
 export interface ATSScoreBreakdown {
-  keywordMatch: number;      // 30% weight
-  formatting: number;        // 20% weight
-  quantification: number;    // 20% weight
-  completeness: number;      // 15% weight
-  readability: number;       // 15% weight
+  keywordMatch: number;      // 40% — JD keyword overlap with synonym expansion
+  semanticMatch: number;     // 30% — broader relevance via synonym + n-gram similarity
+  experienceMatch: number;   // 20% — years of experience + role title relevance
+  educationMatch: number;    // 10% — degree field alignment with JD
 }
 
 export interface ATSScoreReport {
@@ -70,6 +77,10 @@ export interface ATSScoreReport {
   suggestions: string[];
   keywordsFound?: string[];
   keywordsMissing?: string[];
+  // informational signals (not in overall score)
+  quantificationScore?: number;
+  formattingScore?: number;
+  experienceGapYears?: number; // >0 if candidate has fewer years than JD requires
 }
 
 // Transform / Alignment

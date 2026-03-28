@@ -65,12 +65,48 @@ export async function callLLM({
 }
 
 // Parse JSON from LLM response safely
+// Handles: plain JSON, ```json ... ```, text before/after JSON, trailing commentary
 export function parseJsonResponse<T>(text: string): T {
-  // Strip markdown code blocks if present
-  const cleaned = text
-    .replace(/^```(?:json)?\s*/m, "")
-    .replace(/\s*```\s*$/m, "")
-    .trim();
+  let cleaned = text.trim();
+
+  // 1. Extract content from inside a code fence if present
+  const fenceMatch = cleaned.match(/```(?:json)?\s*\n?([\s\S]*?)\n?\s*```/);
+  if (fenceMatch) {
+    cleaned = fenceMatch[1].trim();
+  }
+
+  // 2. Locate the start of the outermost JSON object or array
+  const objStart = cleaned.indexOf("{");
+  const arrStart = cleaned.indexOf("[");
+  let start = -1;
+  if (objStart >= 0 && arrStart >= 0) start = Math.min(objStart, arrStart);
+  else if (objStart >= 0) start = objStart;
+  else if (arrStart >= 0) start = arrStart;
+
+  if (start > 0) cleaned = cleaned.slice(start);
+
+  // 3. Find the matching closing bracket using a depth counter
+  //    (handles any trailing text / commentary after the JSON)
+  if (cleaned.startsWith("{") || cleaned.startsWith("[")) {
+    const open = cleaned[0] === "{" ? "{" : "[";
+    const close = open === "{" ? "}" : "]";
+    let depth = 0;
+    let inString = false;
+    let escape = false;
+    let end = -1;
+
+    for (let i = 0; i < cleaned.length; i++) {
+      const ch = cleaned[i];
+      if (escape) { escape = false; continue; }
+      if (ch === "\\" && inString) { escape = true; continue; }
+      if (ch === '"') { inString = !inString; continue; }
+      if (inString) continue;
+      if (ch === open) depth++;
+      if (ch === close) { depth--; if (depth === 0) { end = i; break; } }
+    }
+
+    if (end >= 0) cleaned = cleaned.slice(0, end + 1);
+  }
 
   return JSON.parse(cleaned) as T;
 }

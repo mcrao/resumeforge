@@ -6,5 +6,9 @@
       "Bash(node -e \"const m = require\\(''./apps/web/node_modules/pdf-parse''\\); console.log\\(typeof m, typeof m.default, Object.keys\\(m\\).join\\('',''\\)\\)\")",
       "Bash(node -e \"const { PDFParse } = require\\(''./apps/web/node_modules/pdf-parse''\\); console.log\\(typeof PDFParse\\); const p = new PDFParse\\(\\); console.log\\(typeof p.parse, Object.keys\\(p\\)\\)\")"
     ]
+  },
+  "enabledPlugins": {
+    "frontend-design@claude-plugins-official": true,
+    "code-review@claude-plugins-official": true
   }
 }

@@ -15,7 +15,11 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { transformId, template = "classic" } = body;
+    const { transformId, template = "classic", resumeData } = body as {
+      transformId: string;
+      template?: string;
+      resumeData?: ResumeSchema; // editor passes current in-memory state
+    };
 
     if (!transformId) {
       return NextResponse.json(
@@ -24,7 +28,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Load transform
+    // Load transform to verify ownership
     const [transform] = await db
       .select()
       .from(schema.transforms)
@@ -38,23 +42,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Return cached PDF if available
-    if (transform.alignedPdfUrl) {
+    // If no inline resumeData, check cache (only valid if data hasn't been edited)
+    if (!resumeData && transform.alignedPdfUrl) {
       try {
-        const signedUrl = await getSignedDownloadUrl(
-          transform.alignedPdfUrl,
-          3600
-        );
-        return NextResponse.json({
-          success: true,
-          data: { pdfUrl: signedUrl, cached: true },
-        });
+        const signedUrl = await getSignedDownloadUrl(transform.alignedPdfUrl, 3600);
+        return NextResponse.json({ success: true, data: { pdfUrl: signedUrl, cached: true } });
       } catch {
         // Fall through to regenerate
       }
     }
 
-    const alignedResume = transform.alignedResumeJson as unknown as ResumeSchema;
+    // Use caller-supplied resume state (editor) or fall back to DB
+    const alignedResume: ResumeSchema =
+      resumeData ?? (transform.alignedResumeJson as unknown as ResumeSchema);
+
     if (!alignedResume) {
       return NextResponse.json(
         { error: "Transform not ready — alignment not complete" },
